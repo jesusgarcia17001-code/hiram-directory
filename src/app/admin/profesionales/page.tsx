@@ -8,12 +8,19 @@ export const dynamic = "force-dynamic";
 export default async function AdminProfesionalesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ estado?: string; modalidad?: string }>;
+  searchParams: Promise<{
+    estado?: string;
+    modalidad?: string;
+    categoria?: string;
+    tipo?: string;
+    q?: string;
+  }>;
 }) {
   const supabase = await createClient();
-  const { estado, modalidad } = await searchParams;
+  const { estado, modalidad, categoria, tipo, q } = await searchParams;
+  const searchTerm = q?.trim().toLowerCase() || "";
 
-  // 1. Consultar profesionales con filtros
+  // 1. Consultar categorías activas para el selector y profesionales con filtros SQL
   let query = supabase
     .from("professionals")
     .select(
@@ -33,7 +40,19 @@ export default async function AdminProfesionalesPage({
     query = query.eq("is_assisted", false);
   }
 
-  const { data: professionals = [] } = await query;
+  if (tipo === "individual" || tipo === "company") {
+    query = query.eq("provider_type", tipo);
+  }
+
+  const [{ data: allCategories = [] }, { data: professionals = [] }] = await Promise.all([
+    supabase
+      .from("categories")
+      .select("id, name")
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true }),
+    query,
+  ]);
+
   const profList = professionals || [];
 
   // Extraer IDs para consultas complementarias
@@ -124,9 +143,49 @@ export default async function AdminProfesionalesPage({
     const params = new URLSearchParams();
     if (newEstado) params.set("estado", newEstado);
     if (newMod) params.set("modalidad", newMod);
+    if (categoria) params.set("categoria", categoria);
+    if (tipo) params.set("tipo", tipo);
+    if (searchTerm) params.set("q", q!.trim());
     const qs = params.toString();
     return qs ? `/admin/profesionales?${qs}` : "/admin/profesionales";
   };
+
+  // 6. Aplicar filtros de categoría y buscador de texto
+  const filteredList = profList.filter((p) => {
+    if (categoria) {
+      const cat = profToCategoryMap.get(p.id);
+      if (!cat || cat.id !== categoria) {
+        return false;
+      }
+    }
+
+    if (searchTerm) {
+      const owner = ownersMap.get(p.owner_id);
+      const contact = contactsMap.get(p.id);
+      const locality = p.locality_id ? localitiesMap.get(p.locality_id) : null;
+      const haystack = [
+        p.business_name,
+        p.contact_person_name,
+        p.id_number,
+        owner?.email,
+        owner?.full_name,
+        contact?.whatsapp_phone,
+        contact?.phone,
+        locality?.name,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+      if (!haystack.includes(searchTerm)) {
+        return false;
+      }
+    }
+
+    return true;
+  });
+
+  const hasActiveFilters = Boolean(estado || modalidad || categoria || tipo || searchTerm);
 
   return (
     <div className="space-y-6">
@@ -183,7 +242,7 @@ export default async function AdminProfesionalesPage({
         {/* Filtros de modalidad asistida / auto-registrada */}
         <div className="flex items-center gap-1 overflow-x-auto border-t sm:border-t-0 sm:border-l border-slate-800 pt-2 sm:pt-0 sm:pl-3">
           <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider mr-1">
-            Tipo:
+            Modalidad:
           </span>
           {modalityFilters.map((mod) => {
             const isActive = modalidad === mod.value;
@@ -204,22 +263,90 @@ export default async function AdminProfesionalesPage({
         </div>
       </div>
 
+      {/* Buscador y Filtros por Categoría y Tipo de Prestador */}
+      <form
+        method="GET"
+        action="/admin/profesionales"
+        className="bg-slate-900/60 p-3 rounded-2xl border border-slate-800 flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5"
+      >
+        {estado && <input type="hidden" name="estado" value={estado} />}
+        {modalidad && <input type="hidden" name="modalidad" value={modalidad} />}
+
+        <div className="flex-1 min-w-[200px]">
+          <input
+            type="text"
+            name="q"
+            defaultValue={q || ""}
+            placeholder="Buscar por nombre, correo, WhatsApp, ciudad o cédula..."
+            className="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+          />
+        </div>
+
+        <select
+          name="categoria"
+          defaultValue={categoria || ""}
+          className="px-3 py-2 text-xs bg-slate-950 border border-slate-700 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+        >
+          <option value="">Todas las categorías</option>
+          {(allCategories || []).map((cat) => (
+            <option key={cat.id} value={cat.id}>
+              {cat.name}
+            </option>
+          ))}
+        </select>
+
+        <select
+          name="tipo"
+          defaultValue={tipo || ""}
+          className="px-3 py-2 text-xs bg-slate-950 border border-slate-700 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+        >
+          <option value="">Todos los prestadores</option>
+          <option value="individual">Técnico Independiente</option>
+          <option value="company">Empresa / Taller</option>
+        </select>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="submit"
+            className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-xl border border-slate-700 transition-colors cursor-pointer"
+          >
+            🔍 Buscar / Filtrar
+          </button>
+
+          {hasActiveFilters && (
+            <Link
+              href="/admin/profesionales"
+              className="px-3 py-2 text-xs font-semibold text-slate-400 hover:text-white bg-slate-950 border border-slate-800 rounded-xl transition-colors whitespace-nowrap"
+            >
+              Limpiar
+            </Link>
+          )}
+        </div>
+      </form>
+
+      <div className="flex items-center justify-between text-xs text-slate-400 px-1">
+        <span>
+          Mostrando <strong className="text-white">{filteredList.length}</strong>{" "}
+          {filteredList.length === 1 ? "profesional" : "profesionales"}
+        </span>
+      </div>
+
       {/* Lista de Profesionales */}
-      {profList.length === 0 ? (
+      {filteredList.length === 0 ? (
         <div className="bg-slate-900 p-12 rounded-2xl border border-slate-800 text-center space-y-3">
           <span className="text-4xl">📭</span>
           <p className="text-sm font-bold text-white">
             No hay profesionales registrados con este criterio.
           </p>
           <p className="text-xs text-slate-400 max-w-sm mx-auto">
-            {estado || modalidad
-              ? "Prueba cambiando los filtros de estado o modalidad."
+            {hasActiveFilters
+              ? "Prueba cambiando el texto de búsqueda o los filtros seleccionados."
               : "Aún no se han registrado técnicos o empresas en el directorio."}
           </p>
         </div>
       ) : (
         <div className="space-y-4">
-          {profList.map((p) => {
+          {filteredList.map((p) => {
             const owner = ownersMap.get(p.owner_id);
             const locality = p.locality_id ? localitiesMap.get(p.locality_id) : null;
             const category = profToCategoryMap.get(p.id);
