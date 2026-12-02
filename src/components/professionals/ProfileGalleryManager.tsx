@@ -23,6 +23,7 @@ interface ProfileGalleryManagerProps {
   maxPhotos: number;
   planName: string;
   businessName: string;
+  adminProfessionalId?: string;
 }
 
 export function ProfileGalleryManager({
@@ -30,6 +31,7 @@ export function ProfileGalleryManager({
   maxPhotos,
   planName,
   businessName,
+  adminProfessionalId,
 }: ProfileGalleryManagerProps) {
   const [photos, setPhotos] = useState<GalleryPhotoItem[]>(initialPhotos);
   const [isPending, startTransition] = useTransition();
@@ -58,9 +60,12 @@ export function ProfileGalleryManager({
     const formData = new FormData();
     formData.append("photo", file);
     formData.append("caption", captionInput);
+    if (adminProfessionalId) {
+      formData.append("adminProfessionalId", adminProfessionalId);
+    }
 
     startTransition(async () => {
-      const res = await uploadGalleryPhotoAction(formData);
+      const res = await uploadGalleryPhotoAction(formData, adminProfessionalId);
       if (res.success) {
         setMessage({ type: "success", text: res.message || "Foto subida con éxito." });
         setCaptionInput("");
@@ -80,7 +85,7 @@ export function ProfileGalleryManager({
 
     setMessage(null);
     startTransition(async () => {
-      const res = await deleteGalleryPhotoAction(id);
+      const res = await deleteGalleryPhotoAction(id, adminProfessionalId);
       if (res.success) {
         setPhotos((prev) => prev.filter((p) => p.id !== id));
         setMessage({ type: "success", text: res.message || "Foto eliminada." });
@@ -97,7 +102,7 @@ export function ProfileGalleryManager({
 
   const handleSaveCaption = (photoId: string) => {
     startTransition(async () => {
-      const res = await updatePhotoCaptionAction(photoId, editingCaption);
+      const res = await updatePhotoCaptionAction(photoId, editingCaption, adminProfessionalId);
       if (res.success) {
         setPhotos((prev) =>
           prev.map((p) => (p.id === photoId ? { ...p, caption: editingCaption } : p))
@@ -121,7 +126,7 @@ export function ProfileGalleryManager({
 
     const orderedIds = newPhotos.map((p) => p.id);
     startTransition(async () => {
-      await updatePhotosOrderAction(orderedIds);
+      await updatePhotosOrderAction(orderedIds, adminProfessionalId);
     });
   };
 

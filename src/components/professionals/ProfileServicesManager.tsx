@@ -21,12 +21,14 @@ interface ProfileServicesManagerProps {
   initialServices: ProfessionalServiceItem[];
   suggestedCatalogServices: CatalogServiceItem[];
   categoryName?: string;
+  adminProfessionalId?: string;
 }
 
 export function ProfileServicesManager({
   initialServices,
   suggestedCatalogServices,
   categoryName,
+  adminProfessionalId,
 }: ProfileServicesManagerProps) {
   const [services, setServices] = useState<ProfessionalServiceItem[]>(initialServices);
   const [customInput, setCustomInput] = useState("");
@@ -60,7 +62,7 @@ export function ProfileServicesManager({
 
     setMessage(null);
     startTransition(async () => {
-      const res = await addProfessionalServiceAction(trimmed, serviceId);
+      const res = await addProfessionalServiceAction(trimmed, serviceId, adminProfessionalId);
       if (res.success) {
         setServices((prev) => [
           ...prev,
@@ -77,7 +79,7 @@ export function ProfileServicesManager({
   const handleDeleteService = (serviceId: string) => {
     setMessage(null);
     startTransition(async () => {
-      const res = await deleteProfessionalServiceAction(serviceId);
+      const res = await deleteProfessionalServiceAction(serviceId, adminProfessionalId);
       if (res.success) {
         setServices((prev) => prev.filter((s) => s.id !== serviceId));
         setMessage({ type: "success", text: res.message || "Servicio eliminado." });

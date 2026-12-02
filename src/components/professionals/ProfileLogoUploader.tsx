@@ -8,11 +8,13 @@ import { getPublicMediaUrl } from "@/lib/storage-public";
 interface ProfileLogoUploaderProps {
   initialLogoPath?: string | null;
   businessName: string;
+  adminProfessionalId?: string;
 }
 
 export function ProfileLogoUploader({
   initialLogoPath,
   businessName,
+  adminProfessionalId,
 }: ProfileLogoUploaderProps) {
   const [logoPath, setLogoPath] = useState<string | null>(initialLogoPath || null);
   const [isPending, startTransition] = useTransition();
@@ -45,9 +47,12 @@ export function ProfileLogoUploader({
 
     const formData = new FormData();
     formData.append("logo", file);
+    if (adminProfessionalId) {
+      formData.append("adminProfessionalId", adminProfessionalId);
+    }
 
     startTransition(async () => {
-      const res = await uploadLogoAction(formData);
+      const res = await uploadLogoAction(formData, adminProfessionalId);
       if (res.success && res.data?.logoPath) {
         setLogoPath(res.data.logoPath);
         setMessage({ type: "success", text: res.message || "Foto actualizada." });
@@ -67,7 +72,7 @@ export function ProfileLogoUploader({
 
     setMessage(null);
     startTransition(async () => {
-      const res = await deleteLogoAction();
+      const res = await deleteLogoAction(adminProfessionalId);
       if (res.success) {
         setLogoPath(null);
         setMessage({ type: "success", text: res.message || "Foto eliminada." });

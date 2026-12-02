@@ -199,6 +199,11 @@ export interface Database {
           tiktok_handle: string | null;
           facebook_url: string | null;
           website_url: string | null;
+          is_assisted: boolean;
+          claimed_at: string | null;
+          assisted_consent_at: string | null;
+          assisted_consent_note: string | null;
+          created_by_admin_id: string | null;
         };
         Insert: {
           id?: string;
@@ -226,6 +231,11 @@ export interface Database {
           tiktok_handle?: string | null;
           facebook_url?: string | null;
           website_url?: string | null;
+          is_assisted?: boolean;
+          claimed_at?: string | null;
+          assisted_consent_at?: string | null;
+          assisted_consent_note?: string | null;
+          created_by_admin_id?: string | null;
         };
         Update: {
           id?: string;
@@ -253,6 +263,11 @@ export interface Database {
           tiktok_handle?: string | null;
           facebook_url?: string | null;
           website_url?: string | null;
+          is_assisted?: boolean;
+          claimed_at?: string | null;
+          assisted_consent_at?: string | null;
+          assisted_consent_note?: string | null;
+          created_by_admin_id?: string | null;
         };
         Relationships: [];
       };

@@ -7,6 +7,7 @@ import { getProfessionalPhotoLimit } from "@/features/professionals/media-action
 import { ProfileLogoUploader } from "@/components/professionals/ProfileLogoUploader";
 import { ProfileGalleryManager } from "@/components/professionals/ProfileGalleryManager";
 import { ProfileServicesManager } from "@/components/professionals/ProfileServicesManager";
+import { claimAssistedProfile } from "@/services/assisted-profiles";
 
 export default async function PanelPerfilPage() {
   const supabase = await createClient();
@@ -29,17 +30,24 @@ export default async function PanelPerfilPage() {
   const { data: prof } = await supabase
     .from("professionals")
     .select(
-      "id, provider_type, id_type, id_number, business_name, logo_path, locality_id, description, experience_years, status, contact_person_name, instagram_handle, tiktok_handle, facebook_url, website_url"
+      "id, provider_type, id_type, id_number, business_name, logo_path, locality_id, description, experience_years, status, contact_person_name, instagram_handle, tiktok_handle, facebook_url, website_url, is_assisted, claimed_at"
     )
     .eq("owner_id", user!.id)
     .maybeSingle();
 
+  let justClaimed = false;
+  if (prof && prof.is_assisted && !prof.claimed_at) {
+    await claimAssistedProfile(prof.id, user!.id);
+    prof.claimed_at = new Date().toISOString();
+    justClaimed = true;
+  }
+
   let contacts = null;
   let categoryId: string | null = null;
   let categoryName: string | undefined = undefined;
-  let photos: any[] = [];
-  let userServices: any[] = [];
-  let catalogServices: any[] = [];
+  let photos: { id: string; image_path: string; caption: string | null; sort_order: number }[] = [];
+  let userServices: { id: string; name: string; service_id: string | null }[] = [];
+  let catalogServices: { id: string; name: string }[] = [];
   let photoLimit = { maxPhotos: 3, planName: "Gratuito" };
 
   if (prof) {
@@ -70,7 +78,8 @@ export default async function PanelPerfilPage() {
 
     contacts = cDataRes.data;
     categoryId = catDataRes.data?.category_id || null;
-    categoryName = (catDataRes.data?.categories as any)?.name;
+    const catRelation = catDataRes.data?.categories as { name?: string } | { name?: string }[] | null;
+    categoryName = Array.isArray(catRelation) ? catRelation[0]?.name : catRelation?.name;
     photos = photosRes.data || [];
     userServices = servicesRes.data || [];
     photoLimit = limitRes;
@@ -129,6 +138,19 @@ export default async function PanelPerfilPage() {
             : "Completa la ficha técnica para que tu perfil sea evaluado y publicado en el directorio."}
         </p>
       </div>
+
+      {/* Banner de bienvenida si el perfil acaba de ser reclamado */}
+      {justClaimed && (
+        <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-xs text-emerald-900 space-y-1">
+          <p className="font-bold flex items-center gap-1.5 text-emerald-800">
+            <span>🎉</span> ¡Bienvenido a tu cuenta oficial en Ofir Oficios!
+          </p>
+          <p className="leading-relaxed text-emerald-700">
+            Un administrador preparó tu ficha técnica inicial con tu autorización. Ya tienes el control total para
+            actualizar tus datos, subir fotos de tus trabajos y configurar tus servicios.
+          </p>
+        </div>
+      )}
 
       {/* 1. FOTO DE PERFIL / LOGO (Solo si ya existe el perfil) */}
       {initialData?.id && prof && (

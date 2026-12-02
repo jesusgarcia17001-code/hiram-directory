@@ -8,21 +8,29 @@ export const dynamic = "force-dynamic";
 export default async function AdminProfesionalesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ estado?: string }>;
+  searchParams: Promise<{ estado?: string; modalidad?: string }>;
 }) {
   const supabase = await createClient();
-  const { estado } = await searchParams;
+  const { estado, modalidad } = await searchParams;
 
-  // 1. Consultar todos los profesionales
+  // 1. Consultar profesionales con filtros
   let query = supabase
     .from("professionals")
     .select(
-      "id, owner_id, business_name, slug, provider_type, id_type, id_number, status, description, experience_years, locality_id, created_at, contact_person_name"
+      "id, owner_id, business_name, slug, provider_type, id_type, id_number, status, description, experience_years, locality_id, created_at, contact_person_name, is_assisted, claimed_at"
     )
     .order("created_at", { ascending: false });
 
   if (estado && ["pending", "approved", "rejected", "suspended"].includes(estado)) {
     query = query.eq("status", estado as "pending" | "approved" | "rejected" | "suspended");
+  }
+
+  if (modalidad === "assisted_unclaimed") {
+    query = query.eq("is_assisted", true).is("claimed_at", null);
+  } else if (modalidad === "claimed") {
+    query = query.eq("is_assisted", true).not("claimed_at", "is", null);
+  } else if (modalidad === "self_registered") {
+    query = query.eq("is_assisted", false);
   }
 
   const { data: professionals = [] } = await query;
@@ -95,7 +103,7 @@ export default async function AdminProfesionalesPage({
     (ownersList || []).map((u) => [u.id, u])
   );
 
-  // Filtros de navegación
+  // Filtros de estado
   const tabs = [
     { label: "Todos", value: undefined },
     { label: "Pendientes", value: "pending" },
@@ -103,6 +111,22 @@ export default async function AdminProfesionalesPage({
     { label: "Rechazados", value: "rejected" },
     { label: "Suspendidos", value: "suspended" },
   ];
+
+  // Filtros de modalidad
+  const modalityFilters = [
+    { label: "Todas las modalidades", value: undefined },
+    { label: "Asistidos sin reclamar", value: "assisted_unclaimed" },
+    { label: "Reclamados", value: "claimed" },
+    { label: "Auto-registrados", value: "self_registered" },
+  ];
+
+  const buildFilterHref = (newEstado?: string, newMod?: string) => {
+    const params = new URLSearchParams();
+    if (newEstado) params.set("estado", newEstado);
+    if (newMod) params.set("modalidad", newMod);
+    const qs = params.toString();
+    return qs ? `/admin/profesionales?${qs}` : "/admin/profesionales";
+  };
 
   return (
     <div className="space-y-6">
@@ -120,22 +144,30 @@ export default async function AdminProfesionalesPage({
             Gestión y Aprobación de Profesionales
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
-            Evalúa la documentación y activa perfiles para hacerlos visibles en el directorio público.
+            Evalúa la documentación, gestiona perfiles asistidos y activa fichas en el directorio público.
           </p>
         </div>
 
-        {/* Pestañas de filtrado por estado */}
-        <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800 overflow-x-auto">
+        {/* Botón para crear perfil asistido */}
+        <Link
+          href="/admin/profesionales/nuevo"
+          className="inline-flex items-center gap-2 px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-md transition-all w-fit"
+        >
+          <span>✨</span>
+          <span>+ Nuevo Perfil Asistido</span>
+        </Link>
+      </div>
+
+      {/* Pestañas de filtrado (Estado y Modalidad) */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900/60 p-3 rounded-2xl border border-slate-800">
+        {/* Pestañas de estado */}
+        <div className="flex items-center gap-1 overflow-x-auto">
           {tabs.map((tab) => {
             const isActive = estado === tab.value;
-            const href = tab.value
-              ? `/admin/profesionales?estado=${tab.value}`
-              : "/admin/profesionales";
-
             return (
               <Link
                 key={tab.label}
-                href={href}
+                href={buildFilterHref(tab.value, modalidad)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
                   isActive
                     ? "bg-red-600 text-white shadow-xs"
@@ -143,6 +175,29 @@ export default async function AdminProfesionalesPage({
                 }`}
               >
                 {tab.label}
+              </Link>
+            );
+          })}
+        </div>
+
+        {/* Filtros de modalidad asistida / auto-registrada */}
+        <div className="flex items-center gap-1 overflow-x-auto border-t sm:border-t-0 sm:border-l border-slate-800 pt-2 sm:pt-0 sm:pl-3">
+          <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider mr-1">
+            Tipo:
+          </span>
+          {modalityFilters.map((mod) => {
+            const isActive = modalidad === mod.value;
+            return (
+              <Link
+                key={mod.label}
+                href={buildFilterHref(estado, mod.value)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                  isActive
+                    ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                    : "text-slate-400 hover:text-white hover:bg-slate-800/60"
+                }`}
+              >
+                {mod.label}
               </Link>
             );
           })}
@@ -157,8 +212,8 @@ export default async function AdminProfesionalesPage({
             No hay profesionales registrados con este criterio.
           </p>
           <p className="text-xs text-slate-400 max-w-sm mx-auto">
-            {estado
-              ? `No se encontraron profesionales con estado "${estado}".`
+            {estado || modalidad
+              ? "Prueba cambiando los filtros de estado o modalidad."
               : "Aún no se han registrado técnicos o empresas en el directorio."}
           </p>
         </div>
@@ -184,6 +239,23 @@ export default async function AdminProfesionalesPage({
                           ? "🏢 Empresa / Taller"
                           : "👤 Técnico Independiente"}
                       </span>
+
+                      {/* Insignia de Modalidad: Asistido / Reclamado / Auto-registrado */}
+                      {p.is_assisted ? (
+                        p.claimed_at ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-950/80 text-emerald-300 border border-emerald-800">
+                            ✓ Reclamado
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-950/80 text-amber-300 border border-amber-800">
+                            ⏳ Asistido (Sin reclamar)
+                          </span>
+                        )
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-800/80 text-slate-400 border border-slate-700">
+                          Auto-registrado
+                        </span>
+                      )}
 
                       {/* Estado */}
                       {p.status === "pending" && (
@@ -232,7 +304,7 @@ export default async function AdminProfesionalesPage({
                     <p>
                       Usuario: <span className="text-white">{owner?.full_name || "Sin nombre"}</span>
                     </p>
-                    <p className="text-[11px] text-slate-500">{owner?.email}</p>
+                    <p className="text-[11px] text-slate-500 font-mono">{owner?.email}</p>
                   </div>
                 </div>
 
@@ -301,7 +373,7 @@ export default async function AdminProfesionalesPage({
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-amber-300 bg-amber-950/40 hover:bg-amber-900/60 border border-amber-800/80 rounded-xl transition-colors"
                     >
                       <span>✏️</span>
-                      <span>Editar Ficha</span>
+                      <span>Gestionar Ficha Completa</span>
                     </Link>
 
                     <ProfessionalStatusButtons
